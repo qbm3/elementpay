@@ -32,16 +32,8 @@
     setMenu(false);
     if (!lenis) return;
     e.preventDefault();
-    lenis.scrollTo(id === '#top' ? 0 : id, { offset: id === '#top' ? 0 : -30, duration: 1.2 });
+    lenis.scrollTo(id === '#top' ? 0 : id, { offset: id === '#top' ? 0 : -40, duration: 1.2 });
   }));
-
-  /* ---------- Announcement ticker: copies of the line, so the loop has no seam ---------- */
-  const track = $('.announce__track'), line = track.innerHTML;
-  if (!calm) {
-    const copy = line.replace('<p', '<p aria-hidden="true"').replace('<a ', '<a tabindex="-1" ');
-    track.innerHTML = line + copy.repeat(9);
-    track.classList.add('is-moving');
-  }
 
   /* ---------- Nav glass: bends and splits the light of whatever passes under the edges ----------
      Only Chromium can run an SVG filter on the page behind an element. Others keep the plain blur in the CSS. */
@@ -171,7 +163,7 @@
   /* ---------- Use cases: tabs that fill as they play ---------- */
   const HOLD = 7;
   const uses = $('.uses'), tabs = $('.uses__tabs'), copy = $('.uses__copy');
-  $('.uses__photo').innerHTML = C.uses.map(u => `<div style="background-image:url(${u.photo})"></div>`).join('');
+  $('.uses__photo').innerHTML = C.uses.map(u => `<div style="background-image:url(${u.photo});--at:${u.at || '50%'}"></div>`).join('');
   tabs.innerHTML = C.uses.map(u => `<button role="tab"><i></i><span>${u.tab}</span></button>`).join('');
   let use = -1, useTween;
   const showUse = n => {
@@ -200,7 +192,7 @@
   if (!calm) gsap.fromTo('.uses__photo', { yPercent: -5 }, { yPercent: 5, ease: 'none', scrollTrigger: { trigger: uses, start: 'top bottom', end: 'bottom top', scrub: true } });
 
   /* ---------- Countries: opposing rows, quicker while you scroll ---------- */
-  const orbit = $('.orbit'), globe = $('.globe');
+  const orbit = $('.orbit'), globe = $('.orbit__globe img');
   const chip = ([label, f]) => `<span class="chip"><img src="assets/img/flag-${f}.png" alt="">${label}</span>`;
   const shift = n => C.countries.map((_, i) => C.countries[(i + n) % C.countries.length]);
   $('.orbit__rows').innerHTML = [0, 2, 4].map(n => { const s = shift(n).map(chip).join(''); return `<div class="row">${s.repeat(6)}</div>`; }).join('');
@@ -221,15 +213,7 @@
     gsap.to(globe, { y: -10, duration: 3.2, ease: 'sine.inOut', yoyo: true, repeat: -1 });
   }
 
-  // The 3D ball loads when it is close. The picture stays if the browser can't draw it.
-  const near = new IntersectionObserver(e => {
-    if (!e[0].isIntersecting) return;
-    near.disconnect();
-    import('./globe.js').then(m => m.makeGlobe(globe, { calm, mouse })).catch(() => {});
-  }, { rootMargin: '900px' });
-  near.observe(orbit);
-
-  /* ---------- The shield tilts toward the pointer ---------- */
+  /* ---------- Metal objects tilt toward the pointer ---------- */
   const tilt = (area, el, max) => {
     if (calm || !mouse) return;
     const rx = gsap.quickTo(el, 'rotationX', { duration: .9, ease: 'power3' });
@@ -240,6 +224,7 @@
     });
     area.addEventListener('pointerleave', () => { rx(0); ry(0); });
   };
+  tilt(orbit, globe, 14);
   tilt($('.guard'), $('.guard__shield img'), 20);
   if (!calm) gsap.from('.guard__shield', { y: 70, rotate: 7, opacity: 0, duration: 1.4, ease: 'expo.out', scrollTrigger: { trigger: '.guard__shield', start: 'top 82%', once: true } });
 
