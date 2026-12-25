@@ -32,15 +32,38 @@
     setMenu(false);
     if (!lenis) return;
     e.preventDefault();
-    lenis.scrollTo(id === '#top' ? 0 : id, { offset: id === '#top' ? 0 : -40, duration: 1.2 });
+    lenis.scrollTo(id === '#top' ? 0 : id, { offset: id === '#top' ? 0 : -30, duration: 1.2 });
   }));
-  let last = 0;
-  addEventListener('scroll', () => {
-    const y = scrollY;
-    if (Math.abs(y - last) < 6) return;
-    nav.classList.toggle('is-up', y > last && y > 500 && !menu.classList.contains('is-open'));
-    last = y;
-  }, { passive: true });
+
+  /* ---------- Announcement ticker: copies of the line, so the loop has no seam ---------- */
+  const track = $('.announce__track'), line = track.innerHTML;
+  if (!calm) {
+    const copy = line.replace('<p', '<p aria-hidden="true"').replace('<a ', '<a tabindex="-1" ');
+    track.innerHTML = line + copy.repeat(9);
+    track.classList.add('is-moving');
+  }
+
+  /* ---------- Nav glass: bends and splits the light of whatever passes under the edges ----------
+     Only Chromium can run an SVG filter on the page behind an element. Others keep the plain blur in the CSS. */
+  if ((navigator.userAgentData?.brands || []).some(b => b.brand === 'Chromium')) {
+    const lens = document.createElement('div');
+    lens.className = 'defs';
+    document.body.append(lens);
+    const BEND = 34, SPLIT = 3;
+    const grind = () => {
+      const w = nav.offsetWidth, h = $('.nav__in').offsetHeight;
+      // Green carries the vertical shift: 128 is none, the ends pull from inside the bar.
+      const stops = [[0, 255], [12, 190], [26, 140], [38, 128], [48, 128], [66, 108], [84, 58], [100, 0]].map(([o, g]) => `<stop offset="${o}%" stop-color="rgb(128,${g},128)"/>`).join('');
+      const map = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><linearGradient id="g" x2="0" y2="1">${stops}</linearGradient><rect width="100%" height="100%" fill="url(#g)"/></svg>`;
+      const pass = (id, scale, row) => `<feDisplacementMap in="SourceGraphic" in2="map" scale="${scale}" xChannelSelector="R" yChannelSelector="G" result="d${id}"/><feColorMatrix in="d${id}" values="${row}" result="${id}"/>`;
+      lens.innerHTML = `<svg width="0" height="0" aria-hidden="true"><filter id="glass" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}">
+        <feImage href="data:image/svg+xml,${encodeURIComponent(map)}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="map"/>
+        ${pass('r', BEND - SPLIT, '1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0')}${pass('g', BEND, '0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0')}${pass('b', BEND + SPLIT, '0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0')}
+        <feBlend in="r" in2="g" mode="screen" result="rg"/><feBlend in="rg" in2="b" mode="screen"/><feGaussianBlur stdDeviation=".7"/></filter></svg>`;
+      nav.classList.add('is-glass');
+    };
+    grind(); addEventListener('resize', grind);
+  }
 
   /* ---------- Hero light: pleats that rise toward the pointer ---------- */
   const hero = $('.hero'), beams = $('.hero__beams');
@@ -130,7 +153,7 @@
     <article class="panel" style="--c:${p.color};z-index:${9 - i}">
       <button class="panel__tab" aria-controls="panel-${i}"><span>${p.title}</span><i>${icon('plus')}</i></button>
       <div class="panel__body" id="panel-${i}">
-        ${p.art ? `<img class="panel__art" src="${p.art}" alt="">` : ''}
+        ${p.art ? `<img class="panel__art" src="${p.art}" alt="" style="--w:${p.width}">` : ''}
         <h3 tabindex="-1">${p.title}</h3><p>${p.text}</p><a class="pill" href="#start">${p.cta} ${icon('arrow')}</a>
       </div>
     </article>`).join('');
@@ -177,7 +200,7 @@
   if (!calm) gsap.fromTo('.uses__photo', { yPercent: -5 }, { yPercent: 5, ease: 'none', scrollTrigger: { trigger: uses, start: 'top bottom', end: 'bottom top', scrub: true } });
 
   /* ---------- Countries: opposing rows, quicker while you scroll ---------- */
-  const orbit = $('.orbit'), globe = $('.orbit__globe img');
+  const orbit = $('.orbit'), globe = $('.globe');
   const chip = ([label, f]) => `<span class="chip"><img src="assets/img/flag-${f}.png" alt="">${label}</span>`;
   const shift = n => C.countries.map((_, i) => C.countries[(i + n) % C.countries.length]);
   $('.orbit__rows').innerHTML = [0, 2, 4].map(n => { const s = shift(n).map(chip).join(''); return `<div class="row">${s.repeat(6)}</div>`; }).join('');
@@ -198,7 +221,15 @@
     gsap.to(globe, { y: -10, duration: 3.2, ease: 'sine.inOut', yoyo: true, repeat: -1 });
   }
 
-  /* ---------- Metal objects tilt toward the pointer ---------- */
+  // The 3D ball loads when it is close. The picture stays if the browser can't draw it.
+  const near = new IntersectionObserver(e => {
+    if (!e[0].isIntersecting) return;
+    near.disconnect();
+    import('./globe.js').then(m => m.makeGlobe(globe, { calm, mouse })).catch(() => {});
+  }, { rootMargin: '900px' });
+  near.observe(orbit);
+
+  /* ---------- The shield tilts toward the pointer ---------- */
   const tilt = (area, el, max) => {
     if (calm || !mouse) return;
     const rx = gsap.quickTo(el, 'rotationX', { duration: .9, ease: 'power3' });
@@ -209,7 +240,6 @@
     });
     area.addEventListener('pointerleave', () => { rx(0); ry(0); });
   };
-  tilt(orbit, globe, 14);
   tilt($('.guard'), $('.guard__shield img'), 20);
   if (!calm) gsap.from('.guard__shield', { y: 70, rotate: 7, opacity: 0, duration: 1.4, ease: 'expo.out', scrollTrigger: { trigger: '.guard__shield', start: 'top 82%', once: true } });
 
